@@ -136,9 +136,14 @@ export const EnvelopeDownloadDialog = ({
 
       console.error(error);
 
+      const description =
+        error instanceof Error && error.message
+          ? error.message
+          : t`This document could not be downloaded at this time. Please try again.`;
+
       toast({
         title: t`Something went wrong`,
-        description: t`This document could not be downloaded at this time. Please try again.`,
+        description,
         variant: 'destructive',
         duration: 7500,
       });

@@ -40,7 +40,28 @@ export const downloadPDF = async ({ envelopeItem, token, fileName, version = 'si
     version,
   });
 
-  const blob = await fetch(downloadUrl).then(async (res) => await res.blob());
+  const res = await fetch(downloadUrl);
+
+  if (!res.ok) {
+    let message: string;
+
+    try {
+      const json = await res.json();
+      message = json.error ?? res.statusText;
+    } catch {
+      message = res.statusText;
+    }
+
+    throw new Error(message);
+  }
+
+  const contentType = res.headers.get('Content-Type') ?? '';
+
+  if (!contentType.includes('application/pdf')) {
+    throw new Error('Unexpected response content type');
+  }
+
+  const blob = await res.blob();
 
   const baseTitle = (fileName ?? 'document').replace(/\.pdf$/, '');
 
