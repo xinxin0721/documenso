@@ -12,7 +12,7 @@ import { Trans } from '@lingui/react/macro';
 import { EnvelopeType, OrganisationType } from '@prisma/client';
 import { Bird } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
 import { EnvelopesBulkDeleteDialog } from '~/components/dialogs/envelopes-bulk-delete-dialog';
@@ -47,13 +47,38 @@ export default function TemplatesPage() {
   const isOrgView = view === 'organisation';
   const showOrgTab = organisation.type !== OrganisationType.PERSONAL;
 
-  const [rowSelection, setRowSelection] = useSessionStorage<RowSelectionState>('templates-bulk-selection', {});
+  const [rowSelection, setRowSelection] = useSessionStorage<RowSelectionState>(
+    `templates-bulk-selection:${team.url}:${folderId ?? '__root__'}:${view}`,
+    {},
+  );
   const [isBulkMoveDialogOpen, setIsBulkMoveDialogOpen] = useState(false);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
 
   const selectedEnvelopeIds = useMemo(() => {
     return Object.keys(rowSelection).filter((id) => rowSelection[id]);
   }, [rowSelection]);
+
+  // Clear bulk selection when navigation context changes (folder, view tab).
+  // Team changes are handled by the layout's key={team.url} remount.
+  const prevSelectionContextRef = useRef({
+    folderId: folderId ?? '',
+    view,
+  });
+
+  useEffect(() => {
+    const currentContext = {
+      folderId: folderId ?? '',
+      view,
+    };
+
+    if (
+      prevSelectionContextRef.current.folderId !== currentContext.folderId ||
+      prevSelectionContextRef.current.view !== currentContext.view
+    ) {
+      prevSelectionContextRef.current = currentContext;
+      setRowSelection({});
+    }
+  }, [folderId, view, setRowSelection]);
 
   const documentRootPath = formatDocumentsPath(team.url);
   const templateRootPath = formatTemplatesPath(team.url);

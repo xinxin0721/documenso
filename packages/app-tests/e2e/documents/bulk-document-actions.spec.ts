@@ -1,6 +1,10 @@
 import { seedDraftDocument } from '@documenso/prisma/seed/documents';
 import { seedBlankFolder } from '@documenso/prisma/seed/folders';
+import { seedOrganisationMembers } from '@documenso/prisma/seed/organisations';
+import { seedTeam } from '@documenso/prisma/seed/teams';
 import { seedUser } from '@documenso/prisma/seed/users';
+import { createTeamMembers } from '@documenso/trpc/server/team-router/create-team-members';
+import { OrganisationMemberRole, TeamMemberRole } from '@prisma/client';
 import { expect, test } from '@playwright/test';
 
 import { apiSignin } from '../fixtures/authentication';
@@ -249,4 +253,94 @@ test('[BULK_ACTIONS]: can move documents from folder to home (root)', async ({ p
 
   await page.goto(`/t/${sender.team.url}/documents/f/${folder.id}`);
   await expect(page.getByRole('link', { name: 'Bulk Test Doc 1' })).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection clears when navigating to a different folder', async ({ page }) => {
+  const { sender, folder } = await seedBulkActionsTestRequirements();
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/documents`,
+  });
+
+  // Select a document in root
+  await page.locator('tr', { hasText: 'Bulk Test Doc 1' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  // Navigate to a folder
+  await page.goto(`/t/${sender.team.url}/documents/f/${folder.id}`);
+
+  // Selection should be cleared
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection clears when switching status tab', async ({ page }) => {
+  const sender = await seedUser({ setTeamEmailAsOwner: true });
+
+  await seedDraftDocument(sender.user, sender.team.id, [], {
+    createDocumentOptions: { title: 'Status Tab Doc' },
+  });
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/documents`,
+  });
+
+  // Select a document in the default (ALL/DRAFT) view
+  await page.locator('tr', { hasText: 'Status Tab Doc' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  // Switch to Pending tab
+  await page.getByRole('tab', { name: /Pending/ }).click();
+
+  // Selection should be cleared
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection does not carry over when switching teams', async ({ page }) => {
+  const sender = await seedUser({ setTeamEmailAsOwner: true });
+  const { team: teamB, organisation: orgB } = await seedTeam();
+
+  // Add sender to team B's organisation and team
+  await seedOrganisationMembers({
+    members: [{ email: sender.user.email, organisationRole: OrganisationMemberRole.MEMBER }],
+    organisationId: orgB.id,
+  });
+
+  const { prisma } = await import('@documenso/prisma');
+  const { id: orgMemberId } = await prisma.organisationMember.findFirstOrThrow({
+    where: { userId: sender.user.id, organisationId: orgB.id },
+  });
+
+  await createTeamMembers({
+    userId: orgB.ownerUserId,
+    teamId: teamB.id,
+    membersToCreate: [{ organisationMemberId: orgMemberId, teamRole: TeamMemberRole.ADMIN }],
+  });
+
+  await seedDraftDocument(sender.user, sender.team.id, [], {
+    createDocumentOptions: { title: 'Team A Doc' },
+  });
+  await seedDraftDocument(sender.user, teamB.id, [], {
+    createDocumentOptions: { title: 'Team B Doc' },
+  });
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/documents`,
+  });
+
+  // Select a document in team A
+  await page.locator('tr', { hasText: 'Team A Doc' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  // Navigate to team B documents
+  await page.goto(`/t/${teamB.url}/documents`);
+  await expect(page.getByRole('link', { name: 'Team B Doc' })).toBeVisible();
+
+  // Selection should NOT carry over
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
 });

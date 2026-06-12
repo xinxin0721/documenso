@@ -15,7 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from '@documenso/ui/primitives/tabs';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { EnvelopeType, FolderType, OrganisationType } from '@prisma/client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 
@@ -58,7 +58,10 @@ export default function DocumentsPage() {
   const [isMovingDocument, setIsMovingDocument] = useState(false);
   const [documentToMove, setDocumentToMove] = useState<number | null>(null);
 
-  const [rowSelection, setRowSelection] = useSessionStorage<RowSelectionState>('documents-bulk-selection', {});
+  const [rowSelection, setRowSelection] = useSessionStorage<RowSelectionState>(
+    `documents-bulk-selection:${team.url}:${folderId ?? '__root__'}`,
+    {},
+  );
   const [isBulkMoveDialogOpen, setIsBulkMoveDialogOpen] = useState(false);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
 
@@ -79,6 +82,28 @@ export default function DocumentsPage() {
     () => ZSearchParamsSchema.safeParse(Object.fromEntries(searchParams.entries())).data || {},
     [searchParams],
   );
+
+  // Clear bulk selection when navigation context changes (folder, status tab).
+  // Team changes are handled by the layout's key={team.url} remount.
+  const prevSelectionContextRef = useRef({
+    folderId: folderId ?? '',
+    status: findDocumentSearchParams.status ?? '',
+  });
+
+  useEffect(() => {
+    const currentContext = {
+      folderId: folderId ?? '',
+      status: findDocumentSearchParams.status ?? '',
+    };
+
+    if (
+      prevSelectionContextRef.current.folderId !== currentContext.folderId ||
+      prevSelectionContextRef.current.status !== currentContext.status
+    ) {
+      prevSelectionContextRef.current = currentContext;
+      setRowSelection({});
+    }
+  }, [folderId, findDocumentSearchParams.status, setRowSelection]);
 
   const { data, isLoading, isLoadingError } = trpc.document.findDocumentsInternal.useQuery(
     {

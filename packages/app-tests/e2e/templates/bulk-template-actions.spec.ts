@@ -1,7 +1,11 @@
 import { FolderType } from '@documenso/prisma/client';
 import { seedBlankFolder } from '@documenso/prisma/seed/folders';
+import { seedOrganisationMembers } from '@documenso/prisma/seed/organisations';
+import { seedTeam } from '@documenso/prisma/seed/teams';
 import { seedBlankTemplate } from '@documenso/prisma/seed/templates';
 import { seedUser } from '@documenso/prisma/seed/users';
+import { createTeamMembers } from '@documenso/trpc/server/team-router/create-team-members';
+import { OrganisationMemberRole, TeamMemberRole } from '@prisma/client';
 import { expect, test } from '@playwright/test';
 
 import { apiSignin } from '../fixtures/authentication';
@@ -252,4 +256,70 @@ test('[BULK_ACTIONS]: can move templates from folder to home (root)', async ({ p
 
   await page.goto(`/t/${sender.team.url}/templates/f/${folder.id}`);
   await expect(page.getByRole('link', { name: 'Bulk Test Template 1' })).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection clears when navigating to a different folder', async ({ page }) => {
+  const { sender, folder } = await seedBulkActionsTestRequirements();
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/templates`,
+  });
+
+  // Select a template in root
+  await page.locator('tr', { hasText: 'Bulk Test Template 1' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  // Navigate to a folder
+  await page.goto(`/t/${sender.team.url}/templates/f/${folder.id}`);
+
+  // Selection should be cleared
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection does not carry over when switching teams', async ({ page }) => {
+  const sender = await seedUser({ setTeamEmailAsOwner: true });
+  const { team: teamB, organisation: orgB } = await seedTeam();
+
+  // Add sender to team B's organisation and team
+  await seedOrganisationMembers({
+    members: [{ email: sender.user.email, organisationRole: OrganisationMemberRole.MEMBER }],
+    organisationId: orgB.id,
+  });
+
+  const { prisma } = await import('@documenso/prisma');
+  const { id: orgMemberId } = await prisma.organisationMember.findFirstOrThrow({
+    where: { userId: sender.user.id, organisationId: orgB.id },
+  });
+
+  await createTeamMembers({
+    userId: orgB.ownerUserId,
+    teamId: teamB.id,
+    membersToCreate: [{ organisationMemberId: orgMemberId, teamRole: TeamMemberRole.ADMIN }],
+  });
+
+  await seedBlankTemplate(sender.user, sender.team.id, {
+    createTemplateOptions: { title: 'Team A Template' },
+  });
+  await seedBlankTemplate(sender.user, teamB.id, {
+    createTemplateOptions: { title: 'Team B Template' },
+  });
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/templates`,
+  });
+
+  // Select a template in team A
+  await page.locator('tr', { hasText: 'Team A Template' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  // Navigate to team B templates
+  await page.goto(`/t/${teamB.url}/templates`);
+  await expect(page.getByRole('link', { name: 'Team B Template' })).toBeVisible();
+
+  // Selection should NOT carry over
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
 });
