@@ -61,6 +61,7 @@ export const findFoldersInternal = async ({ userId, teamId, parentId, type }: Fi
                 type: EnvelopeType.DOCUMENT,
                 folderId: folder.id,
                 deletedAt: null,
+                OR: [{ ...visibilityFilters }, { userId }],
               },
             }),
             prisma.envelope.count({
@@ -68,6 +69,7 @@ export const findFoldersInternal = async ({ userId, teamId, parentId, type }: Fi
                 type: EnvelopeType.TEMPLATE,
                 folderId: folder.id,
                 deletedAt: null,
+                OR: [{ ...visibilityFilters }, { userId }],
               },
             }),
             prisma.folder.count({
