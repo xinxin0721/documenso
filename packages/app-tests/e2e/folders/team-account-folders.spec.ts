@@ -2974,3 +2974,272 @@ test('[TEAMS]: team admin can see all documents in everyone folder', async ({ pa
   await expect(page.getByText('Everyone Folder - Manager Document')).toBeVisible();
   await expect(page.getByText('Everyone Folder - Admin Document')).toBeVisible();
 });
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Folder card count visibility tests
+// ──────────────────────────────────────────────────────────────────────────────
+
+test('[TEAMS]: folder card document count respects team role visibility for member', async ({ page }) => {
+  const { team, teamOwner } = await seedTeamDocuments();
+
+  const teamMember = await seedTeamMember({
+    teamId: team.id,
+    name: 'Team Member',
+    role: TeamMemberRole.MEMBER,
+  });
+
+  // Create an EVERYONE folder with documents of varying visibility levels.
+  const everyoneFolder = await seedBlankFolder(teamOwner, team.id, {
+    createFolderOptions: {
+      name: 'Shared Folder',
+      teamId: team.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  // Member should only see the EVERYONE document.
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.MANAGER_AND_ABOVE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.ADMIN,
+    },
+  });
+
+  // Member: should see only 1 document (EVERYONE).
+  await apiSignin({
+    page,
+    email: teamMember.email,
+    redirectPath: `/t/${team.url}/documents`,
+  });
+
+  const memberCard = page.locator(`[data-folder-id="${everyoneFolder.id}"]`);
+  await expect(memberCard).toBeVisible();
+  await expect(memberCard).toContainText('1 document');
+});
+
+test('[TEAMS]: folder card document count respects team role visibility for manager', async ({ page }) => {
+  const { team, teamOwner } = await seedTeamDocuments();
+
+  const teamManager = await seedTeamMember({
+    teamId: team.id,
+    name: 'Team Manager',
+    role: TeamMemberRole.MANAGER,
+  });
+
+  const everyoneFolder = await seedBlankFolder(teamOwner, team.id, {
+    createFolderOptions: {
+      name: 'Shared Folder',
+      teamId: team.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.MANAGER_AND_ABOVE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.ADMIN,
+    },
+  });
+
+  // Manager: should see 2 documents (EVERYONE + MANAGER_AND_ABOVE).
+  await apiSignin({
+    page,
+    email: teamManager.email,
+    redirectPath: `/t/${team.url}/documents`,
+  });
+
+  const managerCard = page.locator(`[data-folder-id="${everyoneFolder.id}"]`);
+  await expect(managerCard).toBeVisible();
+  await expect(managerCard).toContainText('2 documents');
+});
+
+test('[TEAMS]: folder card document count respects team role visibility for admin', async ({ page }) => {
+  const { team, teamOwner } = await seedTeamDocuments();
+
+  const teamAdmin = await seedTeamMember({
+    teamId: team.id,
+    name: 'Team Admin',
+    role: TeamMemberRole.ADMIN,
+  });
+
+  const everyoneFolder = await seedBlankFolder(teamOwner, team.id, {
+    createFolderOptions: {
+      name: 'Shared Folder',
+      teamId: team.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.MANAGER_AND_ABOVE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.ADMIN,
+    },
+  });
+
+  // Admin: should see all 3 documents.
+  await apiSignin({
+    page,
+    email: teamAdmin.email,
+    redirectPath: `/t/${team.url}/documents`,
+  });
+
+  const adminCard = page.locator(`[data-folder-id="${everyoneFolder.id}"]`);
+  await expect(adminCard).toBeVisible();
+  await expect(adminCard).toContainText('3 documents');
+});
+
+test('[TEAMS]: folder card document count shows full count for team owner', async ({ page }) => {
+  const { team, teamOwner } = await seedTeamDocuments();
+
+  const everyoneFolder = await seedBlankFolder(teamOwner, team.id, {
+    createFolderOptions: {
+      name: 'Shared Folder',
+      teamId: team.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.MANAGER_AND_ABOVE,
+    },
+  });
+
+  await seedBlankDocument(teamOwner, team.id, {
+    createDocumentOptions: {
+      folderId: everyoneFolder.id,
+      visibility: DocumentVisibility.ADMIN,
+    },
+  });
+
+  // Owner (admin-level): should see all 3 documents.
+  await apiSignin({
+    page,
+    email: teamOwner.email,
+    redirectPath: `/t/${team.url}/documents`,
+  });
+
+  const ownerCard = page.locator(`[data-folder-id="${everyoneFolder.id}"]`);
+  await expect(ownerCard).toBeVisible();
+  await expect(ownerCard).toContainText('3 documents');
+});
+
+test('[TEAMS]: folder card template count respects team role visibility', async ({ page }) => {
+  const { team, teamOwner } = await seedTeamDocuments();
+
+  const teamMember = await seedTeamMember({
+    teamId: team.id,
+    name: 'Team Member',
+    role: TeamMemberRole.MEMBER,
+  });
+
+  const teamManager = await seedTeamMember({
+    teamId: team.id,
+    name: 'Team Manager',
+    role: TeamMemberRole.MANAGER,
+  });
+
+  // Create a template folder with templates of varying visibility.
+  const templateFolder = await seedBlankFolder(teamOwner, team.id, {
+    createFolderOptions: {
+      name: 'Template Folder',
+      teamId: team.id,
+      type: FolderType.TEMPLATE,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankTemplate(teamOwner, team.id, {
+    createTemplateOptions: {
+      folderId: templateFolder.id,
+      visibility: DocumentVisibility.EVERYONE,
+    },
+  });
+
+  await seedBlankTemplate(teamOwner, team.id, {
+    createTemplateOptions: {
+      folderId: templateFolder.id,
+      visibility: DocumentVisibility.MANAGER_AND_ABOVE,
+    },
+  });
+
+  await seedBlankTemplate(teamOwner, team.id, {
+    createTemplateOptions: {
+      folderId: templateFolder.id,
+      visibility: DocumentVisibility.ADMIN,
+    },
+  });
+
+  // Member: should see only 1 template.
+  await apiSignin({
+    page,
+    email: teamMember.email,
+    redirectPath: `/t/${team.url}/templates`,
+  });
+
+  const memberCard = page.locator(`[data-folder-id="${templateFolder.id}"]`);
+  await expect(memberCard).toBeVisible();
+  await expect(memberCard).toContainText('1 template');
+
+  // Manager: should see 2 templates.
+  await apiSignin({
+    page,
+    email: teamManager.email,
+    redirectPath: `/t/${team.url}/templates`,
+  });
+
+  const managerCard = page.locator(`[data-folder-id="${templateFolder.id}"]`);
+  await expect(managerCard).toBeVisible();
+  await expect(managerCard).toContainText('2 templates');
+});

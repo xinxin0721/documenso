@@ -21,6 +21,19 @@ export const findFoldersInternal = async ({ userId, teamId, parentId, type }: Fi
     },
   };
 
+  // Envelope count must respect the same visibility rules as folder listing:
+  // an envelope is visible if it passes the team visibility threshold OR the
+  // requesting user owns it (matching findEnvelopes / getStats).
+  const envelopeVisibilityWhere = (folderId: string, envelopeType: EnvelopeType) => ({
+    type: envelopeType,
+    folderId,
+    deletedAt: null,
+    OR: [
+      { visibility: { in: TEAM_DOCUMENT_VISIBILITY_MAP[team.currentTeamRole] } },
+      { userId },
+    ],
+  });
+
   const whereClause = {
     AND: [
       { parentId },
@@ -57,18 +70,10 @@ export const findFoldersInternal = async ({ userId, teamId, parentId, type }: Fi
               },
             }),
             prisma.envelope.count({
-              where: {
-                type: EnvelopeType.DOCUMENT,
-                folderId: folder.id,
-                deletedAt: null,
-              },
+              where: envelopeVisibilityWhere(folder.id, EnvelopeType.DOCUMENT),
             }),
             prisma.envelope.count({
-              where: {
-                type: EnvelopeType.TEMPLATE,
-                folderId: folder.id,
-                deletedAt: null,
-              },
+              where: envelopeVisibilityWhere(folder.id, EnvelopeType.TEMPLATE),
             }),
             prisma.folder.count({
               where: {
