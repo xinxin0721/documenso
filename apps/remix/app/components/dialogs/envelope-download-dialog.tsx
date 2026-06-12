@@ -1,4 +1,4 @@
-import { downloadPDF } from '@documenso/lib/client-only/download-pdf';
+import { DownloadPDFError, downloadPDF } from '@documenso/lib/client-only/download-pdf';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
 import {
@@ -136,9 +136,17 @@ export const EnvelopeDownloadDialog = ({
 
       console.error(error);
 
+      // Surface the server-supplied reason when available (e.g. "Envelope must
+      // be pending to download a partially signed PDF") so the user understands
+      // why the download failed instead of seeing a generic message.
+      const description =
+        error instanceof DownloadPDFError && error.serverMessage
+          ? error.serverMessage
+          : t`This document could not be downloaded at this time. Please try again.`;
+
       toast({
         title: t`Something went wrong`,
-        description: t`This document could not be downloaded at this time. Please try again.`,
+        description,
         variant: 'destructive',
         duration: 7500,
       });
