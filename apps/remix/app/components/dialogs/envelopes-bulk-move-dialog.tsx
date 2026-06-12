@@ -62,7 +62,6 @@ export const EnvelopesBulkMoveDialog = ({
 
   const { data: folders, isLoading: isFoldersLoading } = trpc.folder.findFoldersInternal.useQuery(
     {
-      parentId: currentFolderId,
       type: envelopeType,
     },
     {
@@ -79,10 +78,10 @@ export const EnvelopesBulkMoveDialog = ({
       setSearchTerm('');
 
       form.reset({
-        folderId: currentFolderId,
+        folderId: currentFolderId ?? null,
       });
     }
-  }, [open, currentFolderId]);
+  }, [open, currentFolderId, form]);
 
   const onSubmit = async (data: TBulkMoveFormSchema) => {
     try {
@@ -184,7 +183,7 @@ export const EnvelopesBulkMoveDialog = ({
                             variant={field.value === null ? 'default' : 'outline'}
                             className="w-full justify-start"
                             onClick={() => field.onChange(null)}
-                            disabled={currentFolderId === undefined}
+                            disabled={!currentFolderId}
                           >
                             <HomeIcon className="mr-2 h-4 w-4" />
                             <Trans>Home (No Folder)</Trans>
