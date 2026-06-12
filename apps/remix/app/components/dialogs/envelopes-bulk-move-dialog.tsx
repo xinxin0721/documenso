@@ -17,7 +17,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { EnvelopeType } from '@prisma/client';
 import type * as DialogPrimitive from '@radix-ui/react-dialog';
 import { FolderIcon, HomeIcon, Loader2, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
@@ -62,7 +62,6 @@ export const EnvelopesBulkMoveDialog = ({
 
   const { data: folders, isLoading: isFoldersLoading } = trpc.folder.findFoldersInternal.useQuery(
     {
-      parentId: currentFolderId,
       type: envelopeType,
     },
     {
@@ -74,12 +73,40 @@ export const EnvelopesBulkMoveDialog = ({
 
   const trpcUtils = trpc.useUtils();
 
+  // Collect all descendant folder IDs of the current folder so they can be
+  // excluded as move targets (moving into one's own subfolder is not allowed).
+  const excludedFolderIds = useMemo(() => {
+    const excluded = new Set<string>();
+    if (!currentFolderId || !folders?.data) {
+      return excluded;
+    }
+
+    excluded.add(currentFolderId);
+
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const folder of folders.data) {
+        if (excluded.has(folder.id)) {
+          for (const sub of folder.subfolders) {
+            if (!excluded.has(sub.id)) {
+              excluded.add(sub.id);
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+
+    return excluded;
+  }, [currentFolderId, folders?.data]);
+
   useEffect(() => {
     if (open) {
       setSearchTerm('');
 
       form.reset({
-        folderId: currentFolderId,
+        folderId: null,
       });
     }
   }, [open, currentFolderId]);
@@ -121,8 +148,10 @@ export const EnvelopesBulkMoveDialog = ({
     }
   };
 
-  const filteredFolders = folders?.data.filter((folder) =>
-    folder.name.toLowerCase().includes(searchTerm.toLowerCase()),
+  const filteredFolders = folders?.data.filter(
+    (folder) =>
+      !excludedFolderIds.has(folder.id) &&
+      folder.name.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   return (
@@ -184,7 +213,7 @@ export const EnvelopesBulkMoveDialog = ({
                             variant={field.value === null ? 'default' : 'outline'}
                             className="w-full justify-start"
                             onClick={() => field.onChange(null)}
-                            disabled={currentFolderId === undefined}
+                            disabled={!currentFolderId}
                           >
                             <HomeIcon className="mr-2 h-4 w-4" />
                             <Trans>Home (No Folder)</Trans>
@@ -197,7 +226,7 @@ export const EnvelopesBulkMoveDialog = ({
                               variant={field.value === folder.id ? 'default' : 'outline'}
                               className="w-full justify-start"
                               onClick={() => field.onChange(folder.id)}
-                              disabled={currentFolderId === folder.id}
+                              disabled={excludedFolderIds.has(folder.id)}
                             >
                               <FolderIcon className="mr-2 h-4 w-4" />
                               {folder.name}
