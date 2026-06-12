@@ -220,6 +220,9 @@ test.describe
 
         const body = await res.json();
         expect(body.movedCount).toBe(0);
+        // All unauthorized envelope IDs should be in failedIds
+        expect(body.failedIds).toEqual(expect.arrayContaining([docB1.id, docB2.id]));
+        expect(body.failedIds).toHaveLength(2);
 
         // Verify userB's documents were NOT moved
         const docB1InDb = await prisma.envelope.findFirst({
@@ -233,6 +236,90 @@ test.describe
         });
         expect(docB2InDb).not.toBeNull();
         expect(docB2InDb?.folderId).toBeNull();
+      });
+
+      test('should move both envelopes and return empty failedIds when given 2 valid IDs', async ({ request }) => {
+        // Create 2 documents owned by userA
+        const doc1 = await seedBlankDocument(userA, teamA.id);
+        const doc2 = await seedBlankDocument(userA, teamA.id);
+
+        // Create a folder owned by userA
+        const folderA = await seedBlankFolder(userA, teamA.id, {
+          createFolderOptions: {
+            name: 'UserA Folder',
+            type: FolderType.DOCUMENT,
+          },
+        });
+
+        // UserA moves both documents to their folder
+        const res = await request.post(`${WEBAPP_BASE_URL}/api/v2-beta/envelope/bulk/move`, {
+          headers: { Authorization: `Bearer ${tokenA}` },
+          data: {
+            envelopeIds: [doc1.id, doc2.id],
+            envelopeType: EnvelopeType.DOCUMENT,
+            folderId: folderA.id,
+          },
+        });
+
+        expect(res.ok()).toBeTruthy();
+        expect(res.status()).toBe(200);
+
+        const body = await res.json();
+        expect(body.movedCount).toBe(2);
+        expect(body.failedIds).toEqual([]);
+
+        // Verify both documents were moved to the folder
+        const doc1InDb = await prisma.envelope.findFirst({
+          where: { id: doc1.id },
+        });
+        expect(doc1InDb).not.toBeNull();
+        expect(doc1InDb?.folderId).toBe(folderA.id);
+
+        const doc2InDb = await prisma.envelope.findFirst({
+          where: { id: doc2.id },
+        });
+        expect(doc2InDb).not.toBeNull();
+        expect(doc2InDb?.folderId).toBe(folderA.id);
+      });
+
+      test('should move valid envelope and return non-existent ID in failedIds', async ({ request }) => {
+        // Create 1 document owned by userA
+        const doc = await seedBlankDocument(userA, teamA.id);
+
+        // Create a folder owned by userA
+        const folderA = await seedBlankFolder(userA, teamA.id, {
+          createFolderOptions: {
+            name: 'UserA Folder',
+            type: FolderType.DOCUMENT,
+          },
+        });
+
+        // Use a non-existent envelope ID (valid format but does not exist)
+        const nonExistentId = 'envelope_nonexistent999';
+
+        // UserA moves 1 valid document + 1 non-existent ID
+        const res = await request.post(`${WEBAPP_BASE_URL}/api/v2-beta/envelope/bulk/move`, {
+          headers: { Authorization: `Bearer ${tokenA}` },
+          data: {
+            envelopeIds: [doc.id, nonExistentId],
+            envelopeType: EnvelopeType.DOCUMENT,
+            folderId: folderA.id,
+          },
+        });
+
+        expect(res.ok()).toBeTruthy();
+        expect(res.status()).toBe(200);
+
+        const body = await res.json();
+        expect(body.movedCount).toBe(1);
+        expect(body.failedIds).toEqual([nonExistentId]);
+
+        // Verify the valid document was moved
+        const docInDb = await prisma.envelope.findFirst({
+          where: { id: doc.id },
+        });
+        expect(docInDb).not.toBeNull();
+        expect(docInDb?.folderId).toBe(folderA.id);
       });
     });
 

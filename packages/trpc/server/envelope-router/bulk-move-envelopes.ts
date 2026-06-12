@@ -57,6 +57,25 @@ export const bulkMoveEnvelopesRoute = authenticatedProcedure
       }
     }
 
+    // Find the envelopes the user has access to (scoped by type and access control).
+    const accessibleEnvelopes = await prisma.envelope.findMany({
+      where: envelopeWhereInput,
+      select: { id: true },
+    });
+
+    const accessibleIds = new Set(accessibleEnvelopes.map((e) => e.id));
+
+    // Identify IDs that were not found or not accessible before updating.
+    const unattemptedIds = envelopeIds.filter((id) => !accessibleIds.has(id));
+
+    if (accessibleEnvelopes.length === 0) {
+      return {
+        movedCount: 0,
+        failedIds: [...envelopeIds],
+      };
+    }
+
+    // Update only the accessible envelopes.
     const result = await prisma.envelope.updateMany({
       where: envelopeWhereInput,
       data: {
@@ -66,5 +85,6 @@ export const bulkMoveEnvelopesRoute = authenticatedProcedure
 
     return {
       movedCount: result.count,
+      failedIds: unattemptedIds,
     };
   });
