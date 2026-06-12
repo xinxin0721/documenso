@@ -253,3 +253,20 @@ test('[BULK_ACTIONS]: can move templates from folder to home (root)', async ({ p
   await page.goto(`/t/${sender.team.url}/templates/f/${folder.id}`);
   await expect(page.getByRole('link', { name: 'Bulk Test Template 1' })).not.toBeVisible();
 });
+
+test('[BULK_ACTIONS]: selection clears when navigating to a folder', async ({ page }) => {
+  const { sender, folder } = await seedBulkActionsTestRequirements();
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/templates`,
+  });
+
+  await page.locator('tr', { hasText: 'Bulk Test Template 1' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  await page.goto(`/t/${sender.team.url}/templates/f/${folder.id}`);
+
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
+});

@@ -1,4 +1,4 @@
-import { useSessionStorage } from '@documenso/lib/client-only/hooks/use-session-storage';
+import { useBulkSelection } from '@documenso/lib/client-only/hooks/use-bulk-selection';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { STATS_COUNT_CAP } from '@documenso/lib/constants/document';
 import { SKIP_QUERY_BATCH_META } from '@documenso/lib/constants/trpc';
@@ -10,7 +10,6 @@ import { trpc } from '@documenso/trpc/react';
 import type { TFindDocumentsInternalResponse } from '@documenso/trpc/server/document-router/find-documents-internal.types';
 import { ZFindDocumentsInternalRequestSchema } from '@documenso/trpc/server/document-router/find-documents-internal.types';
 import { Avatar, AvatarFallback, AvatarImage } from '@documenso/ui/primitives/avatar';
-import type { RowSelectionState } from '@documenso/ui/primitives/data-table';
 import { Tabs, TabsList, TabsTrigger } from '@documenso/ui/primitives/tabs';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -58,13 +57,10 @@ export default function DocumentsPage() {
   const [isMovingDocument, setIsMovingDocument] = useState(false);
   const [documentToMove, setDocumentToMove] = useState<number | null>(null);
 
-  const [rowSelection, setRowSelection] = useSessionStorage<RowSelectionState>('documents-bulk-selection', {});
+  const bulkSelectionContextKey = `${team.url}:${folderId ?? ''}:${searchParams.get('status') ?? ''}`;
+  const { rowSelection, setRowSelection, selectedIds } = useBulkSelection('documents-bulk-selection', bulkSelectionContextKey);
   const [isBulkMoveDialogOpen, setIsBulkMoveDialogOpen] = useState(false);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
-
-  const selectedEnvelopeIds = useMemo(() => {
-    return Object.keys(rowSelection).filter((id) => rowSelection[id]);
-  }, [rowSelection]);
 
   const [stats, setStats] = useState<TFindDocumentsInternalResponse['stats']>({
     [ExtendedDocumentStatus.DRAFT]: 0,
@@ -224,14 +220,14 @@ export default function DocumentsPage() {
         )}
 
         <EnvelopesTableBulkActionBar
-          selectedCount={selectedEnvelopeIds.length}
+          selectedCount={selectedIds.length}
           onMoveClick={() => setIsBulkMoveDialogOpen(true)}
           onDeleteClick={() => setIsBulkDeleteDialogOpen(true)}
           onClearSelection={() => setRowSelection({})}
         />
 
         <EnvelopesBulkMoveDialog
-          envelopeIds={selectedEnvelopeIds}
+          envelopeIds={selectedIds}
           envelopeType={EnvelopeType.DOCUMENT}
           open={isBulkMoveDialogOpen}
           currentFolderId={folderId}
@@ -240,7 +236,7 @@ export default function DocumentsPage() {
         />
 
         <EnvelopesBulkDeleteDialog
-          envelopeIds={selectedEnvelopeIds}
+          envelopeIds={selectedIds}
           envelopeType={EnvelopeType.DOCUMENT}
           open={isBulkDeleteDialogOpen}
           onOpenChange={setIsBulkDeleteDialogOpen}

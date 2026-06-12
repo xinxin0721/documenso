@@ -1,18 +1,17 @@
-import { useSessionStorage } from '@documenso/lib/client-only/hooks/use-session-storage';
+import { useBulkSelection } from '@documenso/lib/client-only/hooks/use-bulk-selection';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { FolderType } from '@documenso/lib/types/folder-type';
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { formatDocumentsPath, formatTemplatesPath } from '@documenso/lib/utils/teams';
 import { trpc } from '@documenso/trpc/react';
 import { Avatar, AvatarFallback, AvatarImage } from '@documenso/ui/primitives/avatar';
-import type { RowSelectionState } from '@documenso/ui/primitives/data-table';
 import { Tabs, TabsList, TabsTrigger } from '@documenso/ui/primitives/tabs';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { EnvelopeType, OrganisationType } from '@prisma/client';
 import { Bird } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
 import { EnvelopesBulkDeleteDialog } from '~/components/dialogs/envelopes-bulk-delete-dialog';
@@ -47,13 +46,10 @@ export default function TemplatesPage() {
   const isOrgView = view === 'organisation';
   const showOrgTab = organisation.type !== OrganisationType.PERSONAL;
 
-  const [rowSelection, setRowSelection] = useSessionStorage<RowSelectionState>('templates-bulk-selection', {});
+  const bulkSelectionContextKey = `${team.url}:${folderId ?? ''}:${view}`;
+  const { rowSelection, setRowSelection, selectedIds } = useBulkSelection('templates-bulk-selection', bulkSelectionContextKey);
   const [isBulkMoveDialogOpen, setIsBulkMoveDialogOpen] = useState(false);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
-
-  const selectedEnvelopeIds = useMemo(() => {
-    return Object.keys(rowSelection).filter((id) => rowSelection[id]);
-  }, [rowSelection]);
 
   const documentRootPath = formatDocumentsPath(team.url);
   const templateRootPath = formatTemplatesPath(team.url);
@@ -166,14 +162,14 @@ export default function TemplatesPage() {
         {!isOrgView && (
           <>
             <EnvelopesTableBulkActionBar
-              selectedCount={selectedEnvelopeIds.length}
+              selectedCount={selectedIds.length}
               onMoveClick={() => setIsBulkMoveDialogOpen(true)}
               onDeleteClick={() => setIsBulkDeleteDialogOpen(true)}
               onClearSelection={() => setRowSelection({})}
             />
 
             <EnvelopesBulkMoveDialog
-              envelopeIds={selectedEnvelopeIds}
+              envelopeIds={selectedIds}
               envelopeType={EnvelopeType.TEMPLATE}
               open={isBulkMoveDialogOpen}
               currentFolderId={folderId}
@@ -182,7 +178,7 @@ export default function TemplatesPage() {
             />
 
             <EnvelopesBulkDeleteDialog
-              envelopeIds={selectedEnvelopeIds}
+              envelopeIds={selectedIds}
               envelopeType={EnvelopeType.TEMPLATE}
               open={isBulkDeleteDialogOpen}
               onOpenChange={setIsBulkDeleteDialogOpen}

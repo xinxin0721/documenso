@@ -1,3 +1,4 @@
+import { createTeam } from '@documenso/lib/server-only/team/create-team';
 import { seedDraftDocument } from '@documenso/prisma/seed/documents';
 import { seedBlankFolder } from '@documenso/prisma/seed/folders';
 import { seedUser } from '@documenso/prisma/seed/users';
@@ -249,4 +250,71 @@ test('[BULK_ACTIONS]: can move documents from folder to home (root)', async ({ p
 
   await page.goto(`/t/${sender.team.url}/documents/f/${folder.id}`);
   await expect(page.getByRole('link', { name: 'Bulk Test Doc 1' })).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection clears when switching status tab', async ({ page }) => {
+  const { sender } = await seedBulkActionsTestRequirements();
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/documents`,
+  });
+
+  await page.locator('tr', { hasText: 'Bulk Test Doc 1' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  await page.goto(`/t/${sender.team.url}/documents?status=COMPLETED`);
+
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection clears when navigating to a folder', async ({ page }) => {
+  const { sender, folder } = await seedBulkActionsTestRequirements();
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/documents`,
+  });
+
+  await page.locator('tr', { hasText: 'Bulk Test Doc 1' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  await page.goto(`/t/${sender.team.url}/documents/f/${folder.id}`);
+
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
+});
+
+test('[BULK_ACTIONS]: selection clears when switching teams', async ({ page }) => {
+  const sender = await seedUser({ setTeamEmailAsOwner: true });
+
+  const teamBUrl = `team-b-${Date.now()}`;
+
+  await createTeam({
+    userId: sender.user.id,
+    teamName: `Team B`,
+    teamUrl: teamBUrl,
+    organisationId: sender.organisation.id,
+    inheritMembers: false,
+  });
+
+  await Promise.all([
+    seedDraftDocument(sender.user, sender.team.id, [], {
+      createDocumentOptions: { title: 'Team A Doc' },
+    }),
+  ]);
+
+  await apiSignin({
+    page,
+    email: sender.user.email,
+    redirectPath: `/t/${sender.team.url}/documents`,
+  });
+
+  await page.locator('tr', { hasText: 'Team A Doc' }).getByRole('checkbox').click();
+  await expect(page.getByText('1 selected')).toBeVisible();
+
+  await page.goto(`/t/${teamBUrl}/documents`);
+
+  await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
 });
