@@ -44,6 +44,10 @@ export const run = async ({ payload, io }: { payload: TBulkSendTemplateJobDefini
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows = parse<any>(csvContent, { columns: true, skip_empty_lines: true });
 
+  if (rows.length === 0) {
+    throw new Error('CSV must contain at least one data row (至少一行数据)');
+  }
+
   if (rows.length > 100) {
     throw new Error('Maximum 100 rows allowed per upload');
   }
