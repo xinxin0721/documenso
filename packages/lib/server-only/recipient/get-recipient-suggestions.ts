@@ -84,17 +84,26 @@ export const getRecipientSuggestions = async ({ userId, teamId, query }: GetReci
       take: 5,
     });
 
-    const uniqueTeamMember = teamMembers.find((member) => !recipients.some((r) => r.email === member.user.email));
+    const existingEmails = new Set(recipients.map((r) => r.email.toLowerCase()));
 
-    if (uniqueTeamMember) {
-      const teamMemberSuggestion = {
-        email: uniqueTeamMember.user.email,
-        name: uniqueTeamMember.user.name,
-      };
+    const uniqueTeamMembers: Array<{ email: string; name: string | null }> = [];
 
-      const allSuggestions = [...recipients.slice(0, 4), teamMemberSuggestion];
+    for (const member of teamMembers) {
+      const emailLower = member.user.email.toLowerCase();
 
-      return allSuggestions;
+      if (!existingEmails.has(emailLower)) {
+        existingEmails.add(emailLower);
+        uniqueTeamMembers.push({
+          email: member.user.email,
+          name: member.user.name,
+        });
+      }
+    }
+
+    const remaining = 5 - recipients.length;
+
+    if (remaining > 0 && uniqueTeamMembers.length > 0) {
+      return [...recipients, ...uniqueTeamMembers.slice(0, remaining)];
     }
   }
 
