@@ -8,6 +8,8 @@ export type GetRecipientSuggestionsOptions = {
   query: string;
 };
 
+const MAX_SUGGESTIONS = 5;
+
 export const getRecipientSuggestions = async ({ userId, teamId, query }: GetRecipientSuggestionsOptions) => {
   const trimmedQuery = query.trim();
 
@@ -30,6 +32,7 @@ export const getRecipientSuggestions = async ({ userId, teamId, query }: GetReci
       }
     : {};
 
+  // Step 1: Fetch recent historical recipients from team documents.
   const recipients = await prisma.recipient.findMany({
     where: {
       envelope: {
@@ -53,10 +56,16 @@ export const getRecipientSuggestions = async ({ userId, teamId, query }: GetReci
         createdAt: 'desc',
       },
     },
-    take: 5,
+    take: MAX_SUGGESTIONS,
   });
 
-  if (teamId) {
+  const suggestions = recipients.map((r) => ({
+    name: r.name,
+    email: r.email,
+  }));
+
+  // Step 2: If teamId is provided and we have room, fill remaining slots with team members.
+  if (teamId && suggestions.length < MAX_SUGGESTIONS) {
     const teamMembers = await prisma.organisationMember.findMany({
       where: {
         user: {
@@ -81,22 +90,26 @@ export const getRecipientSuggestions = async ({ userId, teamId, query }: GetReci
           },
         },
       },
-      take: 5,
+      take: MAX_SUGGESTIONS,
     });
 
-    const uniqueTeamMember = teamMembers.find((member) => !recipients.some((r) => r.email === member.user.email));
+    // Build a lowercase email set for case-insensitive deduplication.
+    const seenEmails = new Set(suggestions.map((s) => s.email.toLowerCase()));
 
-    if (uniqueTeamMember) {
-      const teamMemberSuggestion = {
-        email: uniqueTeamMember.user.email,
-        name: uniqueTeamMember.user.name,
-      };
+    for (const member of teamMembers) {
+      if (suggestions.length >= MAX_SUGGESTIONS) break;
 
-      const allSuggestions = [...recipients.slice(0, 4), teamMemberSuggestion];
+      const emailLower = member.user.email.toLowerCase();
 
-      return allSuggestions;
+      if (!seenEmails.has(emailLower)) {
+        seenEmails.add(emailLower);
+        suggestions.push({
+          name: member.user.name,
+          email: member.user.email,
+        });
+      }
     }
   }
 
-  return recipients;
+  return suggestions;
 };
