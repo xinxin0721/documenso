@@ -5,7 +5,6 @@ import { getTemplateById } from '@documenso/lib/server-only/template/get-templat
 import { zEmail } from '@documenso/lib/utils/zod';
 import { prisma } from '@documenso/prisma';
 import { msg } from '@lingui/macro';
-import { parse } from 'csv-parse/sync';
 import { createElement } from 'react';
 import { z } from 'zod';
 
@@ -16,6 +15,7 @@ import { getEmailContext } from '../../../server-only/email/get-email-context';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TBulkSendTemplateJobDefinition } from './bulk-send-template';
+import { parseBulkSendCsv } from './parse-bulk-send-csv';
 
 const ZRecipientRowSchema = z.object({
   name: z.string().optional(),
@@ -41,24 +41,10 @@ export const run = async ({ payload, io }: { payload: TBulkSendTemplateJobDefini
     throw new Error('Template not found');
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rows = parse<any>(csvContent, { columns: true, skip_empty_lines: true });
-
-  if (rows.length > 100) {
-    throw new Error('Maximum 100 rows allowed per upload');
-  }
-
   const { recipients } = template;
-
-  // Validate CSV structure
-  const csvHeaders = Object.keys(rows[0]);
   const requiredHeaders = recipients.map((_, index) => `recipient_${index + 1}_email`);
 
-  for (const header of requiredHeaders) {
-    if (!csvHeaders.includes(header)) {
-      throw new Error(`Missing required column: ${header}`);
-    }
-  }
+  const rows = parseBulkSendCsv(csvContent, requiredHeaders);
 
   const user = await prisma.user.findFirstOrThrow({
     where: {
